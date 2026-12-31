@@ -1,0 +1,194 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skydive · 双臂并行模拟</title>
+<style>
+*{box-sizing:border-box}body{background:#edf2f7;color:#182b45;font:15px system-ui;margin:0}main{max-width:1140px;margin:auto;padding:24px}header,nav,.title,.options,.row,footer{display:flex;align-items:center;gap:10px}header,.title{justify-content:space-between;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:21px}h1 b{color:#165ace;letter-spacing:1px}h2{font-size:19px;color:var(--ink)}p,footer{color:#506680;line-height:1.7;margin:14px 0}button,select{font:inherit;cursor:pointer;border:1px solid #c7d4e4;border-radius:9px;background:#fff;color:inherit;padding:9px 14px}#stop{background:#ae2538;color:white;border-color:transparent}section{display:grid;grid-template-columns:1fr 1fr;gap:18px}article{--ink:#155eca;--tint:#edf4ff;padding:18px;background:white;border:1px solid #d2dfea;border-radius:16px}article+article{--ink:#00786b;--tint:#e7f7f4}.title span{color:var(--ink);background:var(--tint);font-weight:600;padding:5px 12px;border-radius:20px}.options{margin:14px 0;flex-wrap:wrap;font-size:14px}select{padding:5px}label{flex:1;white-space:nowrap}.row{display:grid;grid-template-columns:1fr 96px 1fr;margin:8px 0}.row button{display:flex;align-items:center;justify-content:space-between;font-weight:650;font-size:19px;color:var(--ink);border-color:transparent;background:var(--tint);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.row button.down{color:white;background:var(--ink)}kbd{font:13px monospace;border:1px solid currentColor;border-radius:4px;padding:3px 6px;opacity:.8}output{font:600 16px monospace;text-align:center}small{display:block;font:13px system-ui;color:#56708d;margin-top:3px}.group{margin:16px 0 6px;color:#54677d;font-size:13px}.joints{display:flex;gap:4px;flex-wrap:wrap;justify-content:space-between;font:13px monospace}.joints div{text-align:center}footer{justify-content:space-between;flex-wrap:wrap;font-size:14px}#status{font-weight:bold;color:#175b83}
+@media(max-width:850px){section{grid-template-columns:1fr}main{padding:12px}article{padding:12px}.row{gap:5px;grid-template-columns:1fr 78px 1fr}.row button{padding:10px}header{position:sticky;top:0;background:#edf2f7;padding:10px 0;z-index:1}}
+.plots{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:8px 0}.plots svg{background:#f5f8fc;border-radius:9px;width:100%;color:var(--ink)}.plots text{font:600 12px system-ui;fill:#405873}.legend,.error{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:13px;color:#486078;font-variant-numeric:tabular-nums}.legend b{color:var(--ink)}.legend em{font-style:normal;color:#995300}.error{background:var(--tint);padding:6px 9px;border-radius:6px;color:var(--ink)}.row output small{font-size:12px}.row{grid-template-columns:1fr 110px 1fr}.row button{padding:9px}.group{margin-top:11px}
+@media(max-width:480px){.row{grid-template-columns:1fr 90px 1fr}.row button{padding:8px 5px}.plots text{font-size:15px}.row output{font-size:14px}}
+</style>
+<main><header><h1><b>SKYDIVE</b>　双臂并行模拟</h1><nav><button id="reset">复位模拟</button><button id="stop">■ 停止模拟 · Esc</button></nav></header>
+<p>仅连接本地模型，真机保持独立。按键短按步进，长按 350 ms 后连续移动。可同时按键或多指触控。</p>
+<section></section>
+<footer><span id="status">正在加载模型</span><span>平移与旋转分别限速 · 反向按键抵消 · 切走页面停止输入</span></footer></main>
+<script>
+const axes=['X','Y','Z','Rx','Ry','Rz'],keys=['ADSWQEZXCVFR','JLIKUONMHBYT']
+const inputs=new Map(),bindings=new Map(),panels=[],zero=()=>Array(6).fill(0)
+const pending=[zero(),zero()],statusBox=document.querySelector('#status')
+let ready=false,reset=true,stamp=performance.now(),fault=false,settle=0
+
+function down(id,b){
+ if(!ready||inputs.has(id))return
+ inputs.set(id,{...b,start:performance.now()})
+ b.button.classList.add('down')
+}
+
+function up(id,tap){
+ const b=inputs.get(id)
+ if(!b)return
+ inputs.delete(id)
+ if(![...inputs.values()].some(v=>v.button===b.button))b.button.classList.remove('down')
+ if(tap&&performance.now()-b.start<350){
+  const step=b.axis<3?Number(panels[b.side].querySelector('.step').value):.5
+  pending[b.side][b.axis]+=b.sign*step
+ }
+}
+
+function stop(){
+ settle=0
+ for(const id of inputs.keys())up(id,false)
+ pending.forEach(v=>v.fill(0))
+ for(const p of panels)p.querySelector('.title span').textContent='静止'
+ if(!fault)statusBox.textContent='输入已停止'
+}
+
+const planes=[[0,1],[0,2],[1,2]],trails=[[],[]]
+
+function plot([x,y]){
+ return `<svg viewBox="0 0 150 150" role="img" aria-label="${axes[x]}${axes[y]} 末端轨迹">
+ <path d="M15 15H135V135H15ZM45 15V135M105 15V135M15 45H135M15 105H135" stroke="#dbe4ee" fill="none"/>
+ <path d="M15 75H135l-5 -3m5 3l-5 3M75 135V15l-3 5m3 -5l3 5" stroke="#849bb4" fill="none"/>
+ <text x="82" y="16">+${axes[y]}</text><text x="127" y="67">+${axes[x]}</text>
+ <polyline stroke="currentColor" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+ <circle cx="75" cy="75" r="2.5" fill="#526983"/>
+ <circle class="goal" r="6" stroke="#d17908" stroke-width="2" fill="none"/>
+ <circle class="tip" r="3.5" fill="currentColor"/></svg>`
+}
+
+function draw(side,{pose,target,mm,deg},clear){
+ const p=panels[side],trail=trails[side]
+ if(clear)trail.length=0
+ const xyz=pose.slice(0,3)
+ if(!trail.length||xyz.some((v,j)=>Math.abs(v-trail.at(-1)[j])>.001))trail.push(xyz)
+ if(trail.length>900)trail.shift()
+ let grid=.5
+ for(const point of [...trail,target.slice(0,3)]){
+  while(point.some(v=>Math.abs(v)>2*grid))grid*=2
+ }
+ p.querySelector('.scale').textContent='每格 '+grid+' mm'
+ p.querySelector('.error').innerHTML='<b>跟踪误差</b><span>位置 '+mm.toFixed(3)+' mm</span><span>姿态 '+deg.toFixed(3)+'°</span>'
+ p.querySelectorAll('svg').forEach((svg,j)=>{
+  const [x,y]=planes[j]
+  const project=v=>[75+30*v[x]/grid,75-30*v[y]/grid]
+  svg.querySelector('polyline').setAttribute('points',trail.map(v=>project(v).map(n=>n.toFixed(2)).join(',')).join(' '))
+  for(const [name,point] of [['.goal',target],['.tip',pose]]){
+   const dot=svg.querySelector(name),[cx,cy]=project(point)
+   dot.setAttribute('cx',cx)
+   dot.setAttribute('cy',cy)
+  }
+ })
+}
+
+for(const side of [0,1]){
+ const p=document.createElement('article')
+ panels.push(p)
+ document.querySelector('section').append(p)
+ p.innerHTML='<div class="title"><h2>'+['左臂','右臂'][side]+' · AR5</h2><span>静止</span></div><div class="options"><label>单击 mm <select class="step"><option>0.5</option><option>1</option><option>2</option><option>5</option></select></label><label>长按 mm/s <select class="speed"><option>1</option><option>2</option><option>4</option><option>10</option></select></label></div>'
+ p.querySelector('.options').insertAdjacentHTML('beforebegin','<div class="legend" style="margin-top:12px"><b>● 模型末端</b><em>○ 目标</em><span>中心为起点</span><span class="scale"></span></div><div class="plots">'+planes.map(plot).join('')+'</div><div class="error">等待模型数据</div>')
+ axes.forEach((axis,i)=>{
+  if(i===0||i===3)p.insertAdjacentHTML('beforeend','<div class="group">'+(i?'相对起点旋转 · 单击 0.5°，长按 1°/s':'相对起点平移 · 基座坐标系')+'</div>')
+  const row=document.createElement('div')
+  row.className='row'
+  row.innerHTML='<button></button><output>0.00</output><button></button>'
+  p.append(row)
+  row.querySelectorAll('button').forEach((button,j)=>{
+   const key=keys[side][2*i+j],b={button,axis:i,side,sign:j?1:-1}
+   button.innerHTML='<kbd>'+key+'</kbd>'+(j?'+':'−')+axis
+   button.setAttribute('aria-label',['左臂','右臂'][side]+(j?'+':'−')+axis)
+   bindings.set('Key'+key,b)
+   button.onpointerdown=e=>{
+    if(e.button!==0)return
+    button.setPointerCapture(e.pointerId)
+    down(e.pointerId,b)
+   }
+   button.onpointerup=e=>up(e.pointerId,button.contains(document.elementFromPoint(e.clientX,e.clientY)))
+   button.onlostpointercapture=button.onpointercancel=e=>up(e.pointerId,false)
+   button.oncontextmenu=e=>e.preventDefault()
+   button.onclick=e=>{
+    if(e.detail===0||!e.isTrusted){
+     const id=Symbol()
+     down(id,b)
+     up(id,true)
+    }
+   }
+  })
+ })
+ p.insertAdjacentHTML('beforeend','<div class="group">IK 关节角 · °</div><div class="joints"></div>')
+}
+
+onkeydown=e=>{
+ if(e.key==='Escape')return stop()
+ if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
+ const b=bindings.get(e.code)
+ if(b){e.preventDefault();down(e.code,b)}
+}
+onkeyup=e=>up(e.code,true)
+onblur=onpagehide=stop
+document.onvisibilitychange=()=>{if(document.hidden)stop()}
+document.querySelector('#stop').onclick=stop
+document.querySelector('#reset').onclick=()=>{stop();ready=false;reset=true;fault=false}
+
+function vector(side,dt,now){
+ const hold=zero(),move=zero(),queue=pending[side],p=panels[side]
+ for(const v of inputs.values()){
+  if(v.side===side&&now-v.start>=350)hold[v.axis]+=v.sign
+ }
+ for(const k of [0,3]){
+  const speed=k?1:Number(p.querySelector('.speed').value)
+  const dir=hold.slice(k,k+3).map(Math.sign)
+  const length=Math.max(1,Math.hypot(...dir))
+  const remain=Math.hypot(...queue.slice(k,k+3))
+  const limit=dt*(dir.some(Boolean)?speed:(k?2:10))
+  const ratio=remain?Math.min(1,limit/remain):0
+  for(let j=0;j<3;j++){
+   const i=k+j
+   const tap=queue[i]*ratio
+   move[i]=tap+dir[j]*speed*dt/length
+  }
+  const scale=Math.max(1,Math.hypot(...move.slice(k,k+3))/limit)
+  for(let i=k;i<k+3;i++){
+   queue[i]-=queue[i]*ratio/scale
+   if(Math.abs(queue[i])<1e-8)queue[i]=0
+   move[i]/=scale
+  }
+ }
+ const directions=move.map((v,i)=>v?(v>0?'+':'−')+axes[i]:'').filter(Boolean)
+ p.querySelector('.title span').textContent=directions.join('  ')||'静止'
+ return move
+}
+
+async function frame(){
+ const now=performance.now(),elapsed=now-stamp
+ if(elapsed>250)stop()
+ stamp=now
+ const dt=Math.max(.001,Math.min(.05,elapsed/1000))
+ const delta=panels.map((_,i)=>vector(i,dt,now))
+ const moving=delta.some(v=>v.some(Boolean))
+ if(moving)settle=3
+ if(!fault&&(reset||moving||settle)){
+  if(!moving&&settle)settle--
+  const payload={delta,dt,reset}
+  reset=false
+  try{
+   const r=await fetch('/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(1000)})
+   const data=await r.json()
+   if(data.error)throw Error(data.error)
+   if(!reset){
+    data.forEach(({pose,joints,target},i)=>{
+     draw(i,data[i],payload.reset)
+     const fmt=v=>Math.abs(v)<.005?'0.00':v.toFixed(2)
+     panels[i].querySelectorAll('output').forEach((el,j)=>el.innerHTML=fmt(pose[j])+(j<3?' mm':'°')+'<small>目标 '+fmt(target[j])+'</small>')
+     panels[i].querySelector('.joints').innerHTML=joints.map((q,j)=>'<div><small>J'+(j+1)+'</small>'+q.toFixed(1)+'</div>').join('')
+    })
+    ready=true
+    statusBox.textContent='双臂 IK 模拟 · 已连接'
+   }
+  }catch(e){
+   fault=true
+   ready=false
+   stop()
+   statusBox.textContent=e.message+' · 请复位模拟'
+  }
+ }
+ requestAnimationFrame(frame)
+}
+frame()
+</script></html>

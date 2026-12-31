@@ -1,0 +1,256 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skydive · 珞石双臂控制台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f7;color:#182637;font:16px system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:18px 2vw}header,.line,nav,.row,footer{display:flex;align-items:center;gap:8px}header,.line,footer{justify-content:space-between}header{margin-bottom:16px;flex-wrap:wrap}h1{font-size:20px;margin:0}strong{letter-spacing:1px;color:#1663db}small,summary{color:#53657b;font-size:14px}button,summary{cursor:pointer}button{font:inherit;font-weight:550;background:white;border:1px solid #ccd6e3;border-radius:8px;color:inherit;padding:8px 13px;touch-action:manipulation}button:hover{border-color:#1467e9;background:#edf5ff}button.pressed,.row button.pressed,#right .row button.pressed{background:#1554a2;color:white}.row button{touch-action:none;user-select:none}button:active{transform:translateY(1px)}button.on{background:#1663db;color:white;border-color:#1663db}button:disabled{opacity:.45;cursor:default}#stop{background:#c52b39;color:white;border:0;padding:11px 21px}#mode{padding:7px 12px;border-radius:6px;background:#dce9fd;color:#124caa;font-weight:650}#mode.live{color:white;background:#ac281a}
+section{display:grid;grid-template-columns:minmax(280px,22%) minmax(0,1fr) minmax(280px,22%);gap:16px;align-items:start}article{display:grid;grid-template-columns:1fr 1fr;gap:10px}figure{margin:0;background:#101923;border-radius:12px;overflow:hidden;position:relative;display:grid;place-items:center;aspect-ratio:4/3;cursor:zoom-in}figure:first-child{grid-column:span 2;aspect-ratio:16/10}img{position:absolute;width:100%;height:100%;object-fit:contain}figcaption{position:absolute;left:12px;top:12px;background:#0c172bd9;color:white;padding:5px 10px;border-radius:6px;font-size:14px}figure span{color:#bccbde}figure.ok span{display:none}figure.ok figcaption:before{content:'● ';color:#42dfae}figure:not(.ok) img{visibility:hidden}figure:fullscreen{background:black;cursor:zoom-out}
+aside,footer{background:white;border:1px solid #d8e0e9;border-radius:12px;padding:16px}nav button,.row button{flex:1}aside nav{margin-bottom:12px}.line{margin:12px 0 7px}.line button{font-size:14px;padding:5px 8px}.row{margin:6px 0}.row button{background:#f1f6fe;color:#174e99;font-size:18px;padding:7px}.row button:hover{background:#d8e9ff}.row b{width:42px;text-align:center;font:600 16px monospace}output{display:block;font-size:14px;background:#edf3fa;color:#264769;padding:10px;border-radius:7px;overflow-wrap:anywhere}footer{margin-top:12px;flex-wrap:wrap}footer div{font:16px monospace}footer small{display:block;margin-bottom:4px}details{margin-top:12px;font-size:14px}code{overflow-wrap:anywhere}body.focus footer,body.focus details{display:none}@media(max-width:850px){section{grid-template-columns:1fr}header nav{flex-wrap:wrap}figure:first-child{aspect-ratio:16/9}figcaption{top:4px;left:4px}}
+h2{margin:0;font-size:18px;color:#1554a2}#right h2{color:#086b62}aside{padding:13px;min-width:0}aside .line:first-child{margin-top:0}#right .row button{color:#00665b;background:#edf9f6}#right .row button:hover{background:#d6f4ef}#right button.on{background:#097468;border-color:#097468}
+.readings{display:grid;grid-template-columns:1fr 1fr;gap:16px}footer{display:grid;grid-template-columns:repeat(7,1fr);padding:12px}footer b{color:#465975}footer div{font-size:14px}output{margin:0 0 10px}output.error{background:#ffe5df;color:#922012}nav{flex-wrap:wrap}header nav button{flex:auto}section{gap:12px}article{align-self:center}
+@media(max-width:1050px){section{grid-template-columns:1fr 1fr}article{grid-column:1/-1;grid-row:1;grid-template-columns:2fr 1fr}figure:first-child{grid-column:1;grid-row:1/3;aspect-ratio:auto;height:100%}.readings{grid-template-columns:1fr;gap:0}}
+@media(max-width:610px){section{grid-template-columns:1fr}footer{grid-template-columns:repeat(4,1fr)}header{position:sticky;top:0;background:#eff3f7;z-index:2;padding:5px}header nav button{padding:7px}#stop{padding:8px}}
+.pad .line{flex-wrap:wrap;gap:5px}.pad .line b{font-size:14px;margin-right:auto}.delta{margin:10px 0;padding:8px;background:#f1f5fa;border-radius:8px}.delta .line{margin:0 0 6px}.delta div:last-child{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font:13px monospace}
+</style>
+<main><header><h1><strong>SKYDIVE</strong>　珞石双臂控制台</h1><nav><span id="mode">读取中</span><button id="focusBtn">简约模式</button><button id="stop">■ 全部停止 · Esc</button></nav></header>
+<output id="log" aria-live="polite">启动对应机械臂后，单击步进，长按连续移动，松开保持</output>
+<section><aside id="left"></aside><article></article><aside id="right"></aside></section>
+
+<div class="readings"><footer id="left-data"></footer><footer id="right-data"></footer></div></main>
+<script>
+const $=s=>document.querySelector(s)
+const arms={left:'左臂',right:'右臂'}
+const states={}
+const origins={},speeds={left:1,right:1}
+const sessions={},versions={left:0,right:0},starting={}
+let busy=false
+for(const [name,label] of [['head','头部 · 全景'],['left_wrist','左腕'],['right_wrist','右腕']]){
+ const f=document.createElement('figure')
+ f.innerHTML='<img alt="'+label+'"><span>等待画面</span><figcaption>'+label+'</figcaption>'
+ $('article').append(f)
+ f.onclick=()=>document.fullscreenElement?document.exitFullscreen():f.requestFullscreen()
+ const img=f.querySelector('img')
+ async function frame(){
+  try{
+   const r=await fetch('/'+name,{signal:AbortSignal.timeout(900)})
+   if(!r.ok)throw Error()
+   const old=img.src
+   img.src=URL.createObjectURL(await r.blob())
+   URL.revokeObjectURL(old)
+   await img.decode()
+   f.classList.add('ok')
+  }catch{f.classList.remove('ok');f.querySelector('span').textContent='取帧中断 · 重连中'}
+  setTimeout(frame,f.classList.contains('ok')?90:600)
+ }
+ frame()
+}
+let press=null
+function release(click=false){
+ const p=press
+ if(!p)return
+ press=null
+ clearTimeout(p.timer)
+ clearInterval(p.repeat)
+ p.button.classList.remove('pressed')
+ if(p.token){
+  send('/release',{side:p.side,epoch:p.epoch,gesture:p.token}).catch(()=>{})
+ }else if(click&&sessions[p.side]===p.epoch){
+  step(p.side,p.axis,p.value)
+ }
+}
+
+function bindMotion(button,side,axis,value){
+ button.onpointerdown=e=>{
+  if(e.button!==0||press||busy||!sessions[side])return
+  button.setPointerCapture(e.pointerId)
+  const p=press={side,axis,button,id:e.pointerId,epoch:sessions[side],value:value(),speed:speeds[side]}
+  button.classList.add('pressed')
+  p.timer=setTimeout(()=>{
+   p.token=crypto.randomUUID()
+   p.repeat=setInterval(()=>{
+    if(!states[side]||sessions[side]!==p.epoch)return release()
+    send('/pulse',{side:p.side,epoch:p.epoch,gesture:p.token,stamp:states[side].stamp}).catch(()=>release())
+   },65)
+   // Held translation uses twice the signed step in mm/s on the server.
+   const heldValue=axis<3?Math.sign(p.value)*p.speed/2:p.value
+   step(side,axis,heldValue,p.token).finally(()=>{if(press===p)release()})
+  },350)
+ }
+ button.onpointerup=e=>{if(e.pointerId===press?.id)release(document.elementFromPoint(e.clientX,e.clientY)===button)}
+ button.onpointercancel=button.onlostpointercapture=e=>{if(e.pointerId===press?.id)release()}
+ button.onclick=e=>{if(!e.detail&&!press)step(side,axis,value())}
+ button.oncontextmenu=e=>e.preventDefault()
+}
+
+window.addEventListener('blur',()=>release())
+document.addEventListener('visibilitychange',()=>{if(document.hidden)release()})
+
+function panel(side,label){
+ const root=$('#'+side)
+ root.innerHTML='<div class="line"><h2>'+label+'</h2><small class="status">读取中</small></div><nav><button class="on start" disabled>启动'+label+'</button><button class="halt">停止'+label+'</button></nav><small class="issue" role="status" style="color:#a42030;overflow-wrap:anywhere"></small><div class="pad"></div><div class="line"><b>夹爪</b><small class="grip"></small></div><nav><button data-g="open">张开</button><button data-g="close">闭合</button></nav>'
+ root.querySelector('.start').onclick=()=>start(side)
+ root.querySelector('.halt').onclick=()=>stopArm(side)
+ root.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>step(side,b.dataset.g))
+ const pad=root.querySelector('.pad')
+ const steps=[.5,1,.5]
+ for(const [k,values] of [[0,[.5,1,2,5]],[1,[1,2,4,10]],[2,[.1,.5,1]]]){
+  const line=document.createElement('div')
+  line.className='line'
+  line.innerHTML='<b>'+['平移单击 mm','平移长按 mm/s','基座旋转 °'][k]+'</b>'
+  for(const v of values){
+   const b=document.createElement('button')
+   b.textContent=v
+   b.className=v===steps[k]?'on':''
+   b.onclick=()=>{
+    steps[k]=v
+    if(k===1)speeds[side]=v
+    line.querySelector('.on').classList.remove('on')
+    b.classList.add('on')
+   }
+   line.append(b)
+  }
+  pad.append(line)
+  if(k===0)continue
+  const first=k===1?0:3
+  for(let i=first;i<first+3;i++){
+   const a=['X','Y','Z','Rx','Ry','Rz'][i],row=document.createElement('div')
+   row.className='row'
+   row.innerHTML='<button>−'+a+'</button><b>'+a+'</b><button>+'+a+'</button>'
+   bindMotion(row.firstChild,side,i,()=>-steps[first?2:0])
+   bindMotion(row.lastChild,side,i,()=>steps[first?2:0])
+   row.querySelectorAll('button').forEach(b=>b.setAttribute('aria-label',label+' '+b.textContent))
+   pad.append(row)
+  }
+ }
+ const delta=document.createElement('div')
+ delta.className='delta'
+ delta.innerHTML='<div class="line"><b>基座净位移 mm</b><button disabled>清零</button></div><div>启动后记录起点</div>'
+ pad.after(delta)
+ delta.querySelector('button').onclick=()=>{
+  if(busy||press||!states[side]?.running)return
+  origins[side]=null
+  showDelta(side,states[side])
+ }
+}
+
+function showDelta(side,d){
+ const box=$('#'+side+' .delta'),out=box.lastElementChild
+ box.querySelector('button').disabled=!d?.running||busy||!!press
+ if(!d?.running){
+  out.textContent=d?'启动后记录起点':'等待反馈'
+  return
+ }
+ const xyz=d.cart_pos_real.slice(0,3)
+ if(origins[side]?.epoch!==d.epoch)origins[side]={epoch:d.epoch,xyz}
+ out.innerHTML=xyz.map((x,i)=>{
+  const mm=1000*(x-origins[side].xyz[i])
+  return '<span>'+'XYZ'[i]+' '+(mm>0.005?'+':'')+(Math.abs(mm)<.005?0:mm).toFixed(2)+'</span>'
+ }).join('')
+}
+
+for(const [side,label] of Object.entries(arms))panel(side,label)
+const send=(url,d)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.json())
+function render(){
+ const active=[]
+ for(const side of Object.keys(arms)){
+  const d=states[side],root=$('#'+side)
+  const live=d?.running&&sessions[side]===d.epoch
+  if(d?.running)active.push(arms[side])
+  root.querySelector('.start').disabled=!d||starting[side]||d.running||busy
+  root.querySelector('.status').textContent=starting[side]?'启动中':!d?'等待反馈':live?'运行中':d.running?'其他页面控制':'已停止'
+  root.querySelectorAll('.row button,[data-g]').forEach(b=>b.disabled=(!live||busy)&&b!==press?.button)
+ }
+ $('#mode').textContent=active.length?active.join('、')+'运行中':states.left&&states.right?'已停止':'检查反馈'
+ $('#mode').classList.toggle('live',!!active.length)
+}
+
+render()
+async function start(side){
+ const state=states[side],v=++versions[side]
+ starting[side]=true
+ render()
+ try{
+  const r=await send('/start',{side,epoch:state.epoch,stamp:state.stamp})
+  if(v!==versions[side])return
+  if(r.error)throw Error(r.error)
+  sessions[side]=r.epoch
+  states[side]=null
+  $('#log').classList.remove('error')
+  $('#log').textContent=arms[side]+'已启动 · 单击步进，长按连续移动，松开保持'
+ }catch(e){$('#log').textContent=arms[side]+' · '+e.message}
+ finally{starting[side]=false;render()}
+}
+
+async function step(side,axis,value=0,gesture=null){
+ const state=states[side]
+ if(!state?.running||sessions[side]!==state.epoch||busy)return
+ busy=true
+ render()
+ const v=versions[side],live=true
+ $('#log').classList.remove('error')
+ $('#log').textContent=arms[side]+(gesture?' · 连续移动，松开保持':' · 单步执行中…')
+ try{
+  const r=await send('/step',{gesture,axis,step:value,side,live,epoch:state.epoch,stamp:state.stamp})
+  if(v!==versions[side])return
+  $('#log').classList.toggle('error',!!r.error)
+  $('#log').textContent=arms[side]+' · '+(r.error||r.msg)
+ }catch{$('#log').textContent='请求中断，请核对状态'}
+ finally{busy=false;render()}
+}
+async function stopArm(side){
+ if(!side||press?.side===side)release()
+ for(const key of side?[side]:Object.keys(arms)){
+  versions[key]++
+  sessions[key]=null
+  states[key]=null
+ }
+ render()
+ $('#log').textContent='请求停止…'
+ try{
+  const r=await send('/stop',side?{side}:{})
+  $('#log').textContent=(arms[side]||'双臂')+' · '+r.msg
+ }catch{$('#log').textContent='停止请求失败，请现场确认'}
+}
+$('#stop').onclick=()=>stopArm()
+onpagehide=()=>{
+ for(const side of Object.keys(arms)){
+  if(sessions[side]||starting[side])fetch('/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({side}),keepalive:true})
+ }
+}
+onkeydown=e=>{if(e.key==='Escape')$('#stop').click()}
+$('#focusBtn').onclick=()=>$('#focusBtn').textContent=document.body.classList.toggle('focus')?'完整模式':'简约模式'
+function reading(labels,values){
+ return values.map((x,i)=>'<div><small>'+labels[i]+'</small>'+x.toFixed(2)+'</div>').join('')
+}
+
+async function poll(side){
+ const v=versions[side],root=$('#'+side),data=$('#'+side+'-data')
+ try{
+  const r=await fetch('/'+side,{headers:{'X-Session':sessions[side]||''},signal:AbortSignal.timeout(850)})
+  const d=await r.json()
+  if(v!==versions[side]||starting[side])return
+  root.querySelector('.issue').textContent=d.last_error||d.error||''
+  if(d.error)throw Error()
+  states[side]=d
+  showDelta(side,d)
+  if(sessions[side]&&sessions[side]!==d.epoch){
+   if(press?.side===side)release()
+   sessions[side]=null
+  }
+  root.querySelector('.grip').textContent=d.gripper_pos[0]?'已张开':'已闭合'
+  const pose=reading(['X mm','Y mm','Z mm','Rx °','Ry °','Rz °'],d.cart_pos_real.map((x,i)=>x*(i<3?1000:180/Math.PI)))
+  const joints=reading(Array.from({length:7},(_,i)=>'J'+(i+1)+' °'),d.joint_pos_real.map(x=>x*180/Math.PI))
+  const source=d.running?'实时反馈':d.live_joints?'末端缓存 · 关节直读':'缓存反馈'
+  data.innerHTML='<b>'+arms[side]+'</b>'+pose+joints+'<small style="grid-column:1/-1">'+source+'</small>'
+ }catch{
+  if(v!==versions[side])return
+  states[side]=null
+  showDelta(side,null)
+  root.querySelector('.status').textContent='反馈中断'
+  root.querySelector('.grip').textContent='未知'
+  data.textContent=arms[side]+' · 等待反馈'
+ }finally{
+  render()
+  setTimeout(()=>poll(side),230)
+ }
+}
+
+Object.keys(arms).forEach(poll)
+</script></html>

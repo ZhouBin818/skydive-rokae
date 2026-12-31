@@ -1,0 +1,367 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skydive · Pico 遥操作 · 真机</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f7;color:#182637;font:16px system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:18px 2vw}header,.line,nav{display:flex;align-items:center;gap:8px}header,.line{justify-content:space-between}header{position:sticky;top:0;z-index:2;background:#eff3f7;padding:6px 0;margin-bottom:10px;flex-wrap:wrap}h1{font-size:20px;margin:0}strong{letter-spacing:1px;color:#1663db}small,summary{color:#53657b;font-size:14px}button,summary{cursor:pointer}button{font:inherit;font-weight:550;background:white;border:1px solid #ccd6e3;border-radius:8px;color:inherit;padding:8px 13px;touch-action:manipulation}button:hover{border-color:#1467e9;background:#edf5ff}.row button{user-select:none;scroll-margin-top:120px}button:active{transform:translateY(1px)}button.on{background:#1663db;color:white;border-color:#1663db}button:disabled{opacity:.45;cursor:default}#stop{background:#c52b39;color:white;border:0;padding:11px 21px}#mode{padding:7px 12px;border-radius:6px;background:#dce9fd;color:#124caa;font-weight:650}#mode.live{color:white;background:#ac281a}
+section{display:grid;grid-template-columns:minmax(342px,25%) minmax(0,1fr) minmax(342px,25%);gap:16px;align-items:start}article{display:grid;grid-template-columns:1fr 1fr;gap:10px}figure{margin:0;background:#101923;border-radius:12px;overflow:hidden;position:relative;display:grid;place-items:center;aspect-ratio:4/3;cursor:zoom-in}figure:first-child{grid-column:span 2;aspect-ratio:16/10}img{position:absolute;width:100%;height:100%;object-fit:contain}figcaption{position:absolute;left:12px;top:12px;background:#0c172bd9;color:white;padding:5px 10px;border-radius:6px;font-size:14px}figure span{color:#bccbde}figure.ok span{display:none}figure.ok figcaption:before{content:'● ';color:#42dfae}figure:not(.ok) img{visibility:hidden}figure:fullscreen{background:black;cursor:zoom-out}
+aside{background:white;border:1px solid #d8e0e9;border-radius:12px;padding:16px}nav button{flex:1}aside nav{margin-bottom:12px}.line{margin:12px 0 7px}.line button{font-size:14px;padding:5px 8px}.row{display:grid;grid-template-columns:26px repeat(5,minmax(0,1fr)) minmax(0,1.22fr);gap:4px;margin:10px 0;align-items:center}.row button{background:#f1f6fe;color:#174e99;font:600 15px system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:0;min-height:38px}.row button:hover{background:#d8e9ff}.row b{grid-row:span 2;text-align:center;font:600 16px monospace}output{display:block;font-size:14px;background:#edf3fa;color:#264769;padding:10px;border-radius:7px;overflow-wrap:anywhere}@media(max-width:850px){section{grid-template-columns:1fr}header nav{flex-wrap:wrap}figure:first-child{aspect-ratio:16/9}figcaption{top:4px;left:4px}}
+h2{margin:0;font-size:18px;color:#1554a2}#right h2{color:#086b62}aside{padding:13px;min-width:0}aside .line:first-child{margin-top:0}#right .row button{color:#00665b;background:#edf9f6}#right .row button:hover{background:#d6f4ef}#right button.on{background:#097468;border-color:#097468}
+output{margin:0 0 10px}output.error{background:#ffe5df;color:#922012}nav{flex-wrap:wrap}header nav button{flex:auto}section{gap:12px}article{align-self:center}
+@media(max-width:1050px){section{grid-template-columns:1fr 1fr}article{grid-column:1/-1;grid-row:1;grid-template-columns:2fr 1fr}figure:first-child{grid-column:1;grid-row:1/3;aspect-ratio:auto;height:100%}}
+@media(max-width:610px){section{grid-template-columns:1fr}header{padding:5px}header nav button{padding:7px}#stop{padding:8px}}
+kbd{font:12px monospace;opacity:.8;border:1px solid currentColor;border-radius:4px;margin-left:4px;padding:1px 3px}.moves{color:#175796;font-size:14px;font-weight:600}.row button{-webkit-touch-callout:none}
+article{grid-template-columns:1fr 1fr;gap:8px;align-self:start;min-width:0}
+article figure{aspect-ratio:4/3;cursor:crosshair}
+article:not(.with-depth) figure:first-of-type{grid-column:1/-1}
+article:not(.with-depth) .depth{display:none}
+.camera-bar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.camera-bar button{font-size:14px;padding:6px 11px}
+figure canvas{width:100%;height:100%;position:absolute;object-fit:contain}
+figure:not(.ok) canvas,figure:not(.ok) .mark{display:none}
+figure .mark{position:absolute;width:16px;height:16px;transform:translate(-50%,-50%);border:2px solid white;box-shadow:0 0 0 1px #111,inset 0 0 0 1px #111;border-radius:50%;pointer-events:none}
+figure .zoom{position:absolute;right:7px;top:7px;font-size:12px;background:#071324cf;color:white;border:0;padding:5px 8px}
+figure figcaption{top:7px;left:7px;font-size:13px;padding:4px 7px;pointer-events:none}
+figure .range{position:absolute;bottom:6px;left:6px;right:6px;display:flex;justify-content:space-between;gap:6px;align-items:center;color:white;background:#071324dc;padding:3px 6px;font:12px monospace;border-radius:5px;pointer-events:none}
+.range i{flex:1;height:6px;border-radius:5px;background:linear-gradient(to right,#f34b26,#ffdc51,#37d59b,#3193ed,#36358a)}
+figure .dist{position:absolute;bottom:7px;left:7px;font:600 14px monospace;color:white;background:#071324dc;padding:4px 7px;border-radius:5px;pointer-events:none}
+article .tip{grid-column:1/-1;color:#41536d;font-size:13px;line-height:1.5}
+@media(max-width:610px){figure figcaption,figure .zoom,figure .range{font-size:11px;padding:2px 4px}figure .dist{font-size:12px}article{gap:4px}}
+#log{height:3em;line-height:1.5em;padding:0.75em;overflow:auto;white-space:nowrap}
+aside .issue,aside .moves{display:block;line-height:1.45;overflow-wrap:anywhere}
+aside .line:first-child{min-height:28px}
+.row button:active{transform:none}
+@media(max-width:1050px){article{min-height:0}article .tip{min-height:3em}}
+.tune{display:grid;grid-template-columns:auto minmax(50px,1fr) 32px;gap:10px;align-items:center;font-size:14px;margin:8px 0}
+.tune input{min-width:0;width:100%;padding:7px 8px;border-radius:6px;border:1px solid #ccd6e3;font:inherit}
+.pad>b{display:block;margin-top:16px}
+.row button.custom,#right .row button.custom{margin-left:6px;background:white;border:1px dashed currentColor}
+.row button.custom:hover,#right .row button.custom:hover{background:#e7edf5}
+.row button:active,#right .row button:active{background:#174e99;color:white}
+.pad .guide{color:#53657b;font-size:12px;text-align:right}
+@media(min-width:611px) and (max-width:719px){section{grid-template-columns:1fr}}
+@media(max-width:370px){aside{padding:9px}.row{grid-template-columns:23px repeat(5,minmax(0,1fr)) minmax(0,1.3fr);gap:3px}.row button{font-size:14px}kbd{margin-left:2px;padding:1px 2px}}
+@media(pointer:coarse){.row button{min-height:44px}}
+.pad>small{display:block;margin:4px 0}
+#mode.warn{background:#ffe5df;color:#922012}
+</style>
+<main><header><h1><strong>SKYDIVE</strong>　Pico 遥操作 · 真机</h1><nav><span id="mode">读取中</span><button id="stop">■ 全部停止 · Esc</button></nav></header>
+<output id="log" aria-live="polite">数字按钮按标注幅度移动一步，字母按钮使用自定义步长 · Esc 停止双臂</output>
+<section><aside id="left"></aside><article>
+<div class="camera-bar"><small>点击画面测距</small><button id="depthToggle" aria-pressed="false">显示深度图</button></div>
+</article><aside id="right"></aside></section>
+
+</main>
+<script>
+const $=s=>document.querySelector(s)
+function write(el,text){
+ if(el.textContent!==text)el.textContent=text
+}
+
+function disable(button,disabled){
+ if(button.disabled!==disabled)button.disabled=disabled
+}
+
+const arms={left:'左臂',right:'右臂'}
+const states={}
+const sessions={},versions={left:0,right:0},starting={},timers={}
+
+const palette=[[243,75,38],[255,220,81],[55,213,155],[49,147,237],[54,53,138]]
+function depthColors(near,far){
+ const lut=new Uint32Array(65536)
+ lut[0]=0xff101018
+ for(let z=1;z<lut.length;z++){
+  const t=Math.min(4,Math.max(0,(z-near)*4/(far-near))),k=Math.min(3,Math.floor(t))
+  const [r,g,b]=palette[k].map((v,i)=>Math.round(v+(palette[k+1][i]-v)*(t-k)))
+  lut[z]=0xff000000|(b<<16)|(g<<8)|r
+ }
+ return lut
+}
+
+const depthToggle=$('#depthToggle')
+depthToggle.onclick=()=>{
+ const show=$('article').classList.toggle('with-depth')
+ depthToggle.setAttribute('aria-pressed',String(show))
+ depthToggle.textContent=show?'隐藏深度图':'显示深度图'
+}
+
+function view(name,label,near,far){
+ const f=document.createElement('figure')
+ if(near)f.className='depth'
+ f.innerHTML='<canvas width="640" height="480"></canvas><span>等待画面</span><figcaption>'+label+'</figcaption><button class="zoom">放大</button><i class="mark"></i>'+(near?'<div class="range">'+near+'<i></i>'+far+' mm</div>':'<div class="dist"></div>')
+ $('article').append(f)
+ const zoom=f.querySelector('.zoom')
+ zoom.setAttribute('aria-label','放大'+label)
+ zoom.onclick=()=>document.fullscreenElement?document.exitFullscreen():f.requestFullscreen()
+ f.onfullscreenchange=()=>{
+  zoom.textContent=document.fullscreenElement===f?'退出':'放大'
+  zoom.setAttribute('aria-label',zoom.textContent+label)
+ }
+ return {f,ctx:f.querySelector('canvas').getContext('2d',{alpha:false}),mark:f.querySelector('.mark')}
+}
+
+function cameraPair(name,label,near,far){
+ const rgb=view(name,label+' · RGB'),depth=view(name,label+' · 深度',near,far)
+ const colors=depthColors(near,far),pixels=depth.ctx.createImageData(640,480)
+ const out=new Uint32Array(pixels.data.buffer),dist=rgb.f.querySelector('.dist')
+ let x=320,y=240,mm=null,last=null,changed=0
+ function locate(){
+  for(const {f,mark} of [rgb,depth]){
+   const scale=Math.min(f.clientWidth/640,f.clientHeight/480)
+   mark.style.left=f.clientWidth/2+(x-319.5)*scale+'px'
+   mark.style.top=f.clientHeight/2+(y-239.5)*scale+'px'
+  }
+  if(!mm||!mm[y*640+x]){dist.textContent='无深度';return}
+  const a=[]
+  for(let j=Math.max(0,y-2);j<=Math.min(479,y+2);j++)
+   for(let i=Math.max(0,x-2);i<=Math.min(639,x+2);i++)if(mm[j*640+i])a.push(mm[j*640+i])
+  a.sort((a,b)=>a-b)
+  write(dist,a.length>=4?a[Math.floor(a.length/2)]+' mm':'无深度')
+ }
+ for(const {f} of [rgb,depth]){
+  new ResizeObserver(locate).observe(f)
+  f.querySelector('canvas').onclick=e=>{
+   const r=e.target.getBoundingClientRect(),scale=Math.min(r.width/640,r.height/480)
+   const u=Math.floor((e.clientX-r.left-r.width/2)/scale+320),v=Math.floor((e.clientY-r.top-r.height/2)/scale+240)
+   if(u>=0&&v>=0&&u<640&&v<480){x=u;y=v;locate()}
+  }
+ }
+ async function frame(){
+  try{
+   const r=await fetch('http://127.0.0.1:8767/rgbd/'+name,{signal:AbortSignal.timeout(650),priority:'low'})
+   if(!r.ok)throw Error()
+   const seq=r.headers.get('X-Frame-Seq'),data=await r.arrayBuffer()
+   if(seq!==last){last=seq;changed=performance.now()}
+   if(performance.now()-changed>650)throw Error()
+   const bitmap=await createImageBitmap(new Blob([data.slice(614400)],{type:'image/jpeg'}))
+   rgb.ctx.drawImage(bitmap,0,0)
+   bitmap.close()
+   mm=new Uint16Array(data,0,640*480)
+   const showDepth=$('article').classList.contains('with-depth')
+   if(showDepth){
+    for(let i=0;i<mm.length;i++)out[i]=colors[mm[i]]
+    depth.ctx.putImageData(pixels,0,0)
+   }
+   locate()
+   rgb.f.classList.add('ok')
+   depth.f.classList.toggle('ok',showDepth)
+  }catch{
+   mm=null
+   dist.textContent='—'
+   for(const {f} of [rgb,depth]){f.classList.remove('ok');f.querySelector('span').textContent='取帧中断 · 重连中'}
+  }
+  setTimeout(frame,mm?100:500)
+ }
+ frame()
+}
+
+cameraPair('head','头部',200,1800)
+cameraPair('left_wrist','左腕',70,500)
+cameraPair('right_wrist','右腕',70,500)
+$('article').insertAdjacentHTML('beforeend','<div class="tip"><span class="depth">红近蓝远，黑色为无效深度。</span>读数为相机光轴方向深度，非夹爪间隙。</div>')
+
+const keys={left:'ADSWQEZXCVFR',right:'JLIKUONMHBYT'}
+const buttons=new Map(),axes=['X','Y','Z','Rx','Ry','Rz']
+const queues={}
+
+function clearSide(side){
+ delete queues[side]
+ $('#'+side+' .moves').textContent=''
+}
+
+async function nudge(side,i,sign,amount,field){
+ if(!Number.isFinite(amount)||amount<=0){
+  write($('#log'),'请输入大于零的单步量')
+  field.focus()
+  return
+ }
+ const queue=queues[side],epoch=sessions[side]
+ if(!epoch)return
+ const delta=Array(6).fill(0)
+ delta[i]=sign*amount*(i<3 ? .001 : Math.PI/180)
+ queue.steps.push({delta,label:axes[i]+(sign>0?' +':' −')+amount+(i<3?' mm':'°')})
+ if(queue.sending)return
+ queue.sending=true
+ try{
+  while(queue.steps.length&&sessions[side]===epoch){
+   const step=queue.steps.shift()
+   const data=await send('/vector',{side,epoch,seq:++queue.seq,mode:'step',tcp_delta:step.delta})
+   if(data.error)throw Error(data.error)
+   if(sessions[side]===epoch)write($('#'+side+' .moves'),'已发送 '+step.label)
+  }
+ }catch(e){
+  queue.steps.length=0
+  if(sessions[side]===epoch)write($('#log'),arms[side]+' · '+e.message)
+ }finally{
+  queue.sending=false
+ }
+}
+
+window.addEventListener('keydown',e=>{
+ if(e.repeat){
+  if(e.key==='Enter'&&e.target.tagName==='BUTTON')e.preventDefault()
+  return
+ }
+ if(e.key==='Escape'){stopArm();return}
+ if(e.target.tagName==='INPUT'||e.ctrlKey||e.altKey||e.metaKey||!e.isTrusted)return
+ const button=buttons.get(e.code)
+ if(button&&!button.disabled){
+  e.preventDefault()
+  button.click()
+ }
+})
+
+function panel(side,label){
+ const root=$('#'+side)
+ root.innerHTML='<div class="line"><h2>'+label+'</h2><small class="status">读取中</small></div><nav><button class="on start" disabled>启动'+label+'</button><button class="halt">停止'+label+'</button></nav><small class="issue" role="status" style="color:#a42030;overflow-wrap:anywhere"></small><div class="moves"></div><div class="pad"></div><div class="line"><b>夹爪</b></div><nav><button data-g="open">张开</button><button data-g="close">闭合</button></nav>'
+ for(const selector of ['.issue','.moves'])root.append(root.querySelector(selector))
+ root.querySelector('.start').onclick=()=>start(side)
+ root.querySelector('.halt').onclick=()=>stopArm(side)
+ root.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>grip(side,b.dataset.g))
+ const pad=root.querySelector('.pad')
+ for(const k of [0,1]){
+  const title=document.createElement('b')
+  const unit=k?'°':'mm'
+  const presets=k?[2,4,6,8,10]:[10,15,20,25,30]
+  title.textContent=['基座平移','基座旋转'][k]+'（'+unit+'）'
+  pad.append(title)
+  if(k){
+   const note=document.createElement('small')
+   note.textContent='旋转时工具末端可能同时平移，连点会累加'
+   note.style.color='#ad271c'
+   pad.append(note)
+  }
+  const step=document.createElement('label')
+  step.className='tune'
+  step.innerHTML='自定义步长<input type="number" step="any"><span>'+unit+'</span>'
+  const field=step.querySelector('input')
+  field.value=k?0.5:1
+  field.setAttribute('aria-label',label+title.textContent+'自定义步长')
+  pad.append(step)
+  pad.insertAdjacentHTML('beforeend','<div class="guide">实线为固定值，虚线为自定义步长</div>')
+  for(let i=k*3;i<k*3+3;i++){
+   const row=document.createElement('div')
+   row.className='row'
+   row.innerHTML='<b>'+axes[i]+'</b>'
+   for(const sign of [-1,1]){
+    const symbol=sign<0?'−':'+'
+    const name=label+' '+axes[i]+' '+symbol
+    for(const amount of presets){
+     const button=document.createElement('button')
+     button.textContent=symbol+amount
+     button.title=name+amount+unit
+     button.setAttribute('aria-label',button.title)
+     button.onclick=()=>nudge(side,i,sign,amount,field)
+     row.append(button)
+    }
+    const key=keys[side][i*2+(sign>0?1:0)]
+    const custom=document.createElement('button')
+    custom.className='custom'
+    custom.innerHTML=symbol+'<kbd>'+key+'</kbd>'
+    const describe=()=>{
+     const value=field.valueAsNumber
+     custom.title=name+' 自定义步长'+(value>0?' '+value+unit:'')
+     custom.setAttribute('aria-label',custom.title)
+    }
+    field.addEventListener('input',describe)
+    describe()
+    custom.setAttribute('aria-keyshortcuts',key)
+    custom.onclick=()=>nudge(side,i,sign,field.valueAsNumber,field)
+    buttons.set('Key'+key,custom)
+    row.append(custom)
+   }
+   pad.append(row)
+  }
+ }
+}
+
+for(const [side,label] of Object.entries(arms))panel(side,label)
+const send=(url,d)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.json())
+function render(){
+ const active=[]
+ let unconfirmed=false
+ for(const side of Object.keys(arms)){
+  const d=states[side],root=$('#'+side)
+  const live=d?.running&&sessions[side]===d.epoch
+  if(d?.unconfirmed)unconfirmed=true
+  if(d?.running)active.push(arms[side])
+  disable(root.querySelector('.start'),!d||d.unconfirmed||starting[side]||d.running)
+  write(root.querySelector('.status'),starting[side]?'启动中':!d?'等待反馈':d.unconfirmed?'停止未确认':live?(d.pending?'单步处理中 · '+d.pending:'已连接'):d.running?'其他页面控制':'已停止')
+  root.querySelectorAll('.row button,[data-g]').forEach(b=>disable(b,!sessions[side]))
+ }
+ $('#mode').classList.toggle('warn',unconfirmed)
+ write($('#mode'),unconfirmed?'停止未确认':active.length?active.join('、')+'会话已启动':states.left&&states.right?'已停止':'检查反馈')
+ $('#mode').classList.toggle('live',!!active.length)
+}
+
+render()
+async function start(side){
+ const state=states[side],v=++versions[side]
+ starting[side]=true
+ render()
+ try{
+  const r=await send('/start',{side,epoch:state.epoch})
+  if(v!==versions[side])return
+  if(r.error)throw Error(r.error)
+  // Discard status requests sent before this start was acknowledged.
+  versions[side]++
+  clearSide(side)
+  sessions[side]=r.epoch
+  queues[side]={seq:0,steps:[]}
+  states[side]={epoch:r.epoch,running:true}
+  $('#log').textContent=arms[side]+'已启动 · 数字为固定步长，字母为自定义步长 · 多次点击按顺序执行'
+ }catch(e){$('#log').textContent=arms[side]+' · '+e.message}
+ finally{starting[side]=false;render();clearTimeout(timers[side]);poll(side)}
+}
+
+async function grip(side,axis){
+ try{
+  const r=await send('/grip',{side,axis,epoch:sessions[side]})
+  write($('#log'),arms[side]+' · '+(r.error||r.msg))
+ }catch(e){write($('#log'),arms[side]+' · '+e.message)}
+}
+
+async function stopArm(side){
+
+ for(const key of side?[side]:Object.keys(arms)){
+  clearSide(key)
+  versions[key]++
+  sessions[key]=null
+  states[key]=null
+  clearTimeout(timers[key])
+  timers[key]=setTimeout(()=>poll(key),230)
+ }
+ render()
+ $('#log').textContent='请求停止…'
+ try{
+  const r=await send('/stop',side?{side}:{})
+  $('#log').textContent=(arms[side]||'双臂')+' · '+r.msg
+ }catch{$('#log').textContent='停止请求失败，请现场确认'}
+}
+$('#stop').onclick=()=>stopArm()
+onpagehide=()=>{
+ for(const side of Object.keys(arms)){
+  if(sessions[side]||starting[side])fetch('/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({side}),keepalive:true})
+ }
+}
+
+async function poll(side){
+ if(starting[side])return
+ const v=versions[side],root=$('#'+side)
+ try{
+  const d=await fetch('/'+side).then(r=>r.json())
+  if(v!==versions[side]||starting[side])return
+  states[side]=d
+  write(root.querySelector('.issue'),d.last_error||'')
+  if(sessions[side]&&sessions[side]!==d.epoch){
+   clearSide(side)
+   sessions[side]=null
+   write($('#log'),arms[side]+' · '+(d.last_error||'控制已停止'))
+  }
+ }catch{
+  if(v===versions[side])write(root.querySelector('.issue'),'会话状态读取失败')
+ }finally{
+  render()
+  if(v===versions[side]&&!starting[side])timers[side]=setTimeout(()=>poll(side),230)
+ }
+}
+
+Object.keys(arms).forEach(poll)
+</script></html>

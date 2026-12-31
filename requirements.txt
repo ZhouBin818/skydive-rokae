@@ -1,0 +1,5 @@
+# 通用依赖。LeRobot 和 ROKAE 工作站组件见 README.md。
+numpy==2.2.6
+scipy==1.15.3
+PyYAML==6.0.3
+pyzmq==27.1.0
